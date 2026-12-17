@@ -1,0 +1,47 @@
+name: Weekly Graham value check
+
+on:
+  schedule:
+    # Saturdays 14:00 UTC. Company financials change quarterly, so weekly is plenty.
+    - cron: "0 14 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-journal   # same group as the daily job, so the two never save at the same time
+  cancel-in-progress: false
+
+jobs:
+  graham:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Run the Graham value check
+        env:
+          GRAHAM_AAA_YIELD: ${{ vars.GRAHAM_AAA_YIELD }}
+        run: python graham.py
+
+      - name: Save results
+        run: |
+          git config user.name "market-journal-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "No changes to save."
+          else
+            git commit -m "Graham value check $(date -u +%Y-%m-%d)"
+            git pull --rebase
+            git push
+          fi

@@ -1,0 +1,57 @@
+name: Daily market journal
+
+on:
+  schedule:
+    # 22:30 UTC, Monday–Friday: 5:30 pm New York time in winter, 6:30 pm in summer.
+    # GitHub sometimes starts scheduled runs a few minutes late; that's normal.
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "Also fill in prices for this many past days (0 = just today)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write   # lets the job save the updated CSV back to the repo
+
+concurrency:
+  group: market-journal
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Fetch market data and news
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          BACKFILL: ${{ github.event.inputs.backfill_days || '0' }}
+        run: python fetch_market.py --backfill "$BACKFILL"
+
+      - name: Save the updated CSV
+        run: |
+          git config user.name "market-journal-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "No changes to save."
+          else
+            git commit -m "Market data $(date -u +%Y-%m-%d)"
+            git pull --rebase
+            git push
+          fi
