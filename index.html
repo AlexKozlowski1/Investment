@@ -73,6 +73,12 @@ tr.detail>td{background:var(--soft);padding:16px}
 .badge{font-size:12px;font-weight:600;text-align:center;border-radius:4px;padding:1px 0;align-self:start}
 .badge.pass{color:var(--up);border:1px solid var(--up)}.badge.fail{color:var(--down);border:1px solid var(--down)}
 .badge.other{color:var(--muted);border:1px solid var(--line)}
+.eps{display:flex;align-items:stretch;gap:4px;height:120px;margin:6px 0 4px}
+.eps .col{flex:1;display:flex;flex-direction:column;min-width:0}
+.eps .half{flex:1;display:flex;position:relative}
+.eps .half.top{align-items:flex-end}.eps .half.bot{align-items:flex-start;border-top:1px solid var(--line)}
+.eps .bar{width:100%;border-radius:2px}
+.eps-years{display:flex;gap:4px;font-size:11px;color:var(--muted)}.eps-years span{flex:1;text-align:center;min-width:0}
 .formula{font-size:17px;font-weight:600;margin:4px 0 8px}
 input[type=range]{width:100%;accent-color:var(--accent)}
 .scroll{overflow-x:auto}
@@ -124,9 +130,9 @@ const METRICS = [
 const CRITERIA = [
   ["c_size", "Adequate size", "Annual revenue of at least $2 billion. Big companies weather bad years better."],
   ["c_financial", "Strong finances", "Current ratio of 2 or more and long-term debt no larger than working capital."],
-  ["c_stability", "Earnings stability", "Profitable every year in the data. Graham wanted 10 straight years; Yahoo usually has about 4."],
+  ["c_stability", "Earnings stability", "Profitable in every one of the past 10 years."],
   ["c_dividends", "Dividend record", "A dividend paid every year for the last 20 years."],
-  ["c_growth", "Earnings growth", "Earnings per share growing at least about 2.9% a year (one-third over a decade)."],
+  ["c_growth", "Earnings growth", "Average earnings of the last 3 years at least one-third higher than the first 3 years of the decade."],
   ["c_pe", "Moderate P/E", "Price no more than 15 times the average earnings of the past 3 years."],
   ["c_pb", "Moderate price-to-book", "Price-to-book of 1.5 or less, or P/E × P/B of 22.5 or less."],
 ];
@@ -199,7 +205,7 @@ function journalFromCSV(text) {
 }
 function grahamFromCSV(text) {
   const numCols = ["price", "eps_ttm", "book_value_ps", "growth_pct", "aaa_yield", "graham_value", "graham_value_mos_pct", "graham_number",
-    "graham_number_mos_pct", "pe_ttm", "pe_3yr_avg", "pb", "pe_x_pb", "current_ratio", "criteria_passed", "criteria_tested"];
+    "graham_number_mos_pct", "pe_ttm", "pe_3yr_avg", "pb", "pe_x_pb", "current_ratio", "criteria_passed", "criteria_tested", "eps_years"];
   const rows = toObjects(text).filter((o) => o.ticker).map((o) => {
     numCols.forEach((k) => { o[k] = toNum(o[k]); });
     return o;
@@ -361,6 +367,20 @@ function drawTrendChart() {
 }
 
 /* ---------- Graham ---------- */
+function epsChart(row) {
+  const h = parseJSON(row.eps_history, []);
+  if (!Array.isArray(h) || !h.length) return `<p class="note">No earnings history available.</p>`;
+  const max = Math.max(...h.map(([, v]) => Math.abs(v)), 0.01);
+  const hasNeg = h.some(([, v]) => v < 0);
+  const cols = h.map(([y, v]) => {
+    const pct = (Math.abs(v) / max) * 100;
+    const bar = `<div class="bar" style="height:${pct}%;background:${v >= 0 ? "var(--up)" : "var(--down)"}" title="${y}: $${v.toFixed(2)}"></div>`;
+    return `<div class="col"><div class="half top">${v >= 0 ? bar : ""}</div>${hasNeg ? `<div class="half bot">${v < 0 ? bar : ""}</div>` : ""}</div>`;
+  }).join("");
+  return `<div class="eps" role="img" aria-label="Earnings per share by year: ${h.map(([y, v]) => `${y} $${v.toFixed(2)}`).join(", ")}">${cols}</div>
+    <div class="eps-years">${h.map(([y]) => `<span>'${String(y).slice(2)}</span>`).join("")}</div>
+    <p class="note" style="margin:4px 0 14px">Earnings per share, ${h[0][0]}–${h[h.length - 1][0]}: $${h[0][1].toFixed(2)} to $${h[h.length - 1][1].toFixed(2)}. ${row.eps_years || h.length} years from ${esc(row.eps_source || "unknown source")}${row.eps_source === "SEC 10-K filings" ? ", adjusted for stock splits" : ""}.</p>`;
+}
 const grahamValue = (eps, g, y) => (isNum(eps) && eps > 0 && isNum(y) && y > 0 ? (eps * (8.5 + 2 * g) * 4.4) / y : null);
 const impliedGrowth = (price, eps, y) => (isNum(price) && isNum(eps) && eps > 0 && isNum(y) ? ((price * y) / (4.4 * eps) - 8.5) / 2 : null);
 function grahamDetail(row) {
@@ -373,6 +393,7 @@ function grahamDetail(row) {
   const g0 = isNum(row.growth_pct) ? row.growth_pct : 5;
   return `<div class="grid2" style="gap:24px">
     <div>
+      <h2 style="font-size:15px">Earnings history</h2>${epsChart(row)}
       <h2 style="font-size:15px">Graham's seven tests</h2>${crit}
       <p class="note">P/E (past 3 yrs) ${row.pe_3yr_avg ?? "—"} &nbsp;/&nbsp; P/B ${row.pb ?? "—"} &nbsp;/&nbsp; P/E × P/B ${row.pe_x_pb ?? "—"} &nbsp;/&nbsp; current ratio ${row.current_ratio ?? "—"}</p>
       ${row.notes ? `<p class="note">Notes: ${esc(row.notes)}</p>` : ""}

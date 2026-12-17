@@ -122,15 +122,25 @@ This is the most Graham thought a cautious investor should pay: a P/E of 15 time
 |---|---|---|
 | `c_size` | Adequate size | Annual revenue of at least $2 billion (Graham's $100M in 1971, adjusted for inflation) |
 | `c_financial` | Strong finances | Current ratio of at least 2, and long-term debt no larger than working capital. Skipped (n/a) for banks, utilities and real estate, as Graham did |
-| `c_stability` | Earnings stability | Positive earnings every year available |
+| `c_stability` | Earnings stability | Positive earnings in each of the past 10 years |
 | `c_dividends` | Dividend record | Dividends paid every year for the last 20 |
-| `c_growth` | Earnings growth | Per-share earnings growing at least ~2.9% a year (Graham's "one-third over ten years") |
+| `c_growth` | Earnings growth | Average earnings of the last 3 years at least one-third higher than the first 3 years of the decade (Graham's exact method) |
 | `c_pe` | Moderate P/E | Price no more than 15 times average earnings of the past 3 years |
 | `c_pb` | Moderate price-to-book | Price-to-book of 1.5 or less, or P/E × P/B of 22.5 or less |
 
 Each shows `pass`, `fail`, `n/a` or `unknown` (data missing). `criteria_passed` / `criteria_tested` gives the score.
 
-**Data limits to know:** Yahoo provides about 4 years of annual financials, while Graham used 10 years for the stability and growth tests, so those two are shorter-term versions (the `notes` column says so).
+### 10 years of earnings from the SEC (recommended)
+
+Graham's stability and growth tests use 10 years of earnings, but Yahoo only provides about 4. The SEC's EDGAR database has every U.S. public company's official annual reports (10-K filings) for free, usually going back to 2009 or 2010. The script uses it automatically once you add a contact email, which the SEC asks every automated tool to include:
+
+1. Go to **Settings → Secrets and variables → Actions → New repository secret**.
+2. Name it `SEC_CONTACT_EMAIL` and enter your email address. It's only sent to the SEC with each request; it isn't shown publicly or added to your data.
+3. Select **Add secret**, then run **Weekly Graham value check** from the Actions tab.
+
+The script adjusts older earnings for later stock splits (for example, a company that split 10-for-1 reports pre-split earnings per share in its older filings), and uses the newest filing for each year, since later reports include corrections. Results show where each company's history came from in the `eps_source` column, and the full yearly history in `eps_history`.
+
+**What can still be short:** companies that went public recently, and foreign companies that file different reports with the SEC, fall back to Yahoo's 4 years. The `notes` column flags any stock with fewer than 10 years.
 
 ### Your own growth estimates
 

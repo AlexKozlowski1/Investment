@@ -19,6 +19,10 @@ Results go to:
   data/graham_valuation.csv   latest snapshot (one row per ticker); open in Excel or import into the dashboard
   data/graham_history.csv     one row per ticker per run, to track how value vs. price changes
 
+Earnings history comes from the SEC's free EDGAR database (official 10-K filings,
+usually 10+ years) when SEC_CONTACT_EMAIL is set, and from Yahoo Finance (about
+4 years) otherwise. Prices, dividends and balance-sheet data come from Yahoo.
+
 Optional: put your own growth estimates in graham_inputs.csv (columns: ticker,growth_pct).
 """
 
@@ -26,6 +30,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import math
 import os
 import sys
@@ -52,7 +57,7 @@ COLUMNS = [
     "date", "ticker", "name", "sector", "price", "eps_ttm", "book_value_ps",
     "growth_pct", "growth_source", "aaa_yield", "graham_value", "graham_value_mos_pct",
     "graham_number", "graham_number_mos_pct", "pe_ttm", "pe_3yr_avg", "pb", "pe_x_pb",
-    "current_ratio", "criteria_passed", "criteria_tested",
+    "current_ratio", "eps_years", "eps_source", "eps_history", "criteria_passed", "criteria_tested",
     "c_size", "c_financial", "c_stability", "c_dividends", "c_growth", "c_pe", "c_pb", "notes",
 ]
 HISTORY_COLUMNS = ["date", "ticker", "price", "graham_value", "graham_value_mos_pct",
@@ -184,9 +189,94 @@ def dividend_years(t: yf.Ticker) -> tuple[int, int]:
     return streak, this_year - min(years)
 
 
+# ---------- SEC EDGAR: 10+ years of official earnings history ----------
+
+SEC_EPS_CONCEPTS = ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic"]
+_last_sec_call = [0.0]
+
+
+def sec_user_agent() -> str | None:
+    email = (os.environ.get("SEC_CONTACT_EMAIL") or "").strip()
+    return f"MarketJournal {email}" if "@" in email else None
+
+
+def sec_get(url: str):
+    """GET JSON from the SEC, identifying ourselves and staying well under their 10 requests/second limit."""
+    ua = sec_user_agent()
+    wait = 0.15 - (time.time() - _last_sec_call[0])
+    if wait > 0:
+        time.sleep(wait)
+    req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept-Encoding": "identity"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode())
+    finally:
+        _last_sec_call[0] = time.time()
+
+
+def sec_ticker_map() -> dict[str, int]:
+    if not sec_user_agent():
+        return {}
+    try:
+        data = sec_get("https://www.sec.gov/files/company_tickers.json")
+        out = {}
+        for row in data.values():
+            tk = str(row.get("ticker", "")).upper()
+            out[tk] = int(row["cik_str"])
+            out[tk.replace(".", "-")] = int(row["cik_str"])  # Yahoo writes BRK.B as BRK-B
+        log(f"SEC ticker list loaded ({len(data)} companies)")
+        return out
+    except Exception as e:  # noqa: BLE001
+        log(f"SEC ticker list unavailable, using Yahoo for earnings history: {e}")
+        return {}
+
+
+def split_factor_after(splits: pd.Series | None, filed: str) -> float:
+    """Product of all stock splits that happened after a filing date."""
+    if splits is None or len(splits) == 0:
+        return 1.0
+    when = pd.Timestamp(filed)
+    factor = 1.0
+    for d, ratio in splits.items():
+        d = pd.Timestamp(d).tz_localize(None) if pd.Timestamp(d).tzinfo else pd.Timestamp(d)
+        if d > when and ratio and ratio > 0:
+            factor *= float(ratio)
+    return factor
+
+
+def sec_eps_history(cik: int, splits: pd.Series | None, years: int = 10) -> list[tuple[int, float]]:
+    """Annual diluted EPS from 10-K filings, newest filing wins (it includes restatements), adjusted for later stock splits.
+    Returns [(fiscal_year_end_year, eps), ...] oldest first."""
+    facts = sec_get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json")
+    gaap = facts.get("facts", {}).get("us-gaap", {})
+    best: dict[str, tuple[str, float]] = {}  # period end date -> (filed, eps as of that filing)
+    for concept in SEC_EPS_CONCEPTS:
+        for f in gaap.get(concept, {}).get("units", {}).get("USD/shares", []):
+            if not str(f.get("form", "")).startswith("10-K") or not f.get("start") or not f.get("end"):
+                continue
+            days = (pd.Timestamp(f["end"]) - pd.Timestamp(f["start"])).days
+            if not 330 <= days <= 400:  # full fiscal years only (not quarters)
+                continue
+            end, filed, val = f["end"], f.get("filed", f["end"]), num(f.get("val"))
+            if val is None:
+                continue
+            # Earlier concepts in the list are preferred; within a concept the newest filing wins.
+            if end not in best or (concept == best[end][2] and filed > best[end][0]):
+                best[end] = (filed, val, concept)
+    rows = []
+    for end in sorted(best):
+        filed, val, _ = best[end]
+        rows.append((int(end[:4]), round(val / split_factor_after(splits, filed), 4)))
+    # one value per fiscal year (keep the later period end if two fall in the same calendar year)
+    by_year = {}
+    for y, v in rows:
+        by_year[y] = v
+    return sorted(by_year.items())[-years:]
+
+
 # ---------- per-ticker analysis ----------
 
-def analyze(sym: str, aaa: float, overrides: dict[str, float]) -> dict:
+def analyze(sym: str, aaa: float, overrides: dict[str, float], ciks: dict[str, int] | None = None) -> dict:
     t = yf.Ticker(sym)
     info = t.info or {}
     notes = []
@@ -205,7 +295,34 @@ def analyze(sym: str, aaa: float, overrides: dict[str, float]) -> dict:
         bal = t.balance_sheet
     except Exception:  # noqa: BLE001
         bal = None
-    eps_hist = annual_row(inc, ["Diluted EPS", "Basic EPS"])
+    eps_pairs: list[tuple[int, float]] = []
+    eps_source = "Yahoo Finance"
+    cik = (ciks or {}).get(sym)
+    if cik:
+        try:
+            try:
+                splits = t.splits
+            except Exception:  # noqa: BLE001
+                splits = None
+            eps_pairs = sec_eps_history(cik, splits)
+            if eps_pairs:
+                eps_source = "SEC 10-K filings"
+        except Exception as e:  # noqa: BLE001
+            log(f"{sym}: SEC earnings history unavailable ({e}); using Yahoo")
+    if not eps_pairs:
+        try:
+            s_eps = None
+            for n in ("Diluted EPS", "Basic EPS"):
+                if inc is not None and not inc.empty and n in inc.index:
+                    s_eps = inc.loc[n].dropna()
+                    break
+            if s_eps is not None:
+                eps_pairs = sorted((pd.Timestamp(d).year, float(v)) for d, v in s_eps.items())
+        except Exception:  # noqa: BLE001
+            eps_pairs = []
+        if not eps_pairs:
+            eps_source = "none found"
+    eps_hist = [v for _, v in eps_pairs]
     if not revenue:
         revenue = latest(inc, ["Total Revenue", "Operating Revenue"])
 
@@ -251,7 +368,7 @@ def analyze(sym: str, aaa: float, overrides: dict[str, float]) -> dict:
     if eps_hist:
         c["c_stability"] = "pass" if all(e > 0 for e in eps_hist) else "fail"
         if len(eps_hist) < 10:
-            notes.append(f"stability and growth tests use {len(eps_hist)} years (Graham used 10)")
+            notes.append(f"only {len(eps_hist)} years of earnings available (Graham used 10)")
     else:
         c["c_stability"] = "unknown"
 
@@ -261,10 +378,17 @@ def analyze(sym: str, aaa: float, overrides: dict[str, float]) -> dict:
     if 0 < streak < 20:
         notes.append(f"dividends paid {streak} straight years")
 
-    # 5. Earnings growth: +1/3 over 10 years, about 2.9% a year
-    if len(eps_hist) >= 3 and eps_hist[0] > 0 and eps_hist[-1] > 0:
-        years = len(eps_hist) - 1
-        cagr = (eps_hist[-1] / eps_hist[0]) ** (1 / years) - 1
+    # 5. Earnings growth: Graham compared the average of the first 3 years with the
+    #    average of the last 3 years and wanted at least a one-third increase over 10 years.
+    if len(eps_hist) >= 6:
+        start_avg, end_avg = sum(eps_hist[:3]) / 3, sum(eps_hist[-3:]) / 3
+        needed = (4 / 3) ** ((len(eps_hist) - 3) / 7) - 1  # one-third over 10 years, scaled if fewer years
+        if start_avg > 0:
+            c["c_growth"] = "pass" if end_avg / start_avg - 1 >= needed else "fail"
+        else:
+            c["c_growth"] = "pass" if end_avg > 0 and end_avg > start_avg else "fail"
+    elif len(eps_hist) >= 3 and eps_hist[0] > 0 and eps_hist[-1] > 0:
+        cagr = (eps_hist[-1] / eps_hist[0]) ** (1 / (len(eps_hist) - 1)) - 1
         c["c_growth"] = "pass" if cagr >= 0.029 else "fail"
     else:
         c["c_growth"] = "unknown" if not eps_hist else "fail"
@@ -305,6 +429,9 @@ def analyze(sym: str, aaa: float, overrides: dict[str, float]) -> dict:
         "pb": rnd(pb, 2),
         "pe_x_pb": rnd(product, 1),
         "current_ratio": rnd(cur_ratio, 2),
+        "eps_years": len(eps_hist),
+        "eps_source": eps_source,
+        "eps_history": json.dumps([[y, round(v, 2)] for y, v in eps_pairs], separators=(",", ":")),
         "criteria_passed": sum(v == "pass" for v in tested),
         "criteria_tested": len(tested),
         **c,
@@ -332,6 +459,9 @@ def main() -> int:
         log("watchlist.txt is empty")
         return 1
     overrides = load_overrides()
+    ciks = sec_ticker_map()
+    if not ciks:
+        log("SEC_CONTACT_EMAIL not set or SEC unavailable: earnings history will come from Yahoo (about 4 years)")
     aaa, aaa_src = aaa_yield()
     log(f"AAA bond yield {aaa}% ({aaa_src})")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -340,11 +470,12 @@ def main() -> int:
     for sym in watch:
         for attempt in range(3):
             try:
-                r = analyze(sym, aaa, overrides)
+                r = analyze(sym, aaa, overrides, ciks)
                 r["date"] = today
                 rows.append(r)
                 v = r["graham_value"]
-                log(f"{sym}: price {r['price']}, Graham value {v}, passes {r['criteria_passed']}/{r['criteria_tested']}")
+                log(f"{sym}: price {r['price']}, Graham value {v}, passes {r['criteria_passed']}/{r['criteria_tested']}, "
+                    f"{r['eps_years']} yrs of earnings from {r['eps_source']}")
                 break
             except Exception as e:  # noqa: BLE001
                 log(f"{sym} attempt {attempt + 1} failed: {e}")
