@@ -31,6 +31,7 @@ jobs:
       - name: Run the Graham value check
         env:
           GRAHAM_AAA_YIELD: ${{ vars.GRAHAM_AAA_YIELD }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
         run: python graham.py
 
       - name: Save results
@@ -45,3 +46,4 @@ jobs:
             git pull --rebase
             git push
           fi
+
