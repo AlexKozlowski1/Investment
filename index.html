@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market journal</title>
+<meta name="description" content="A daily market journal with trends, news and Benjamin Graham value checks.">
+<style>
+:root{
+  --bg:#EDF1F5;--surface:#FFFFFF;--ink:#18263A;--muted:#5B6B80;--line:#D3DAE3;
+  --up:#0C7A6A;--down:#B3204D;--news:#B97C08;--accent:#2D4F86;--soft:#E3E9F1;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#10161F;--surface:#18212D;--ink:#E4E9F0;--muted:#93A1B3;--line:#2A3646;
+    --up:#3CC2A6;--down:#F0698F;--news:#E7B04A;--accent:#8FB0E8;--soft:#1F2A38;color-scheme:dark}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:"Avenir Next","Avenir","Segoe UI",system-ui,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+.num{font-variant-numeric:tabular-nums}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:14px}
+h1{font-size:15px;font-weight:600;margin:0;color:var(--muted)}
+.dateline{font-size:30px;font-weight:600;letter-spacing:-.01em;margin:2px 0 0}
+.status{color:var(--muted);font-size:13px;text-align:right}
+.status a{color:var(--accent)}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 14px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav{display:flex;gap:4px;margin:18px 0 22px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{border:none;background:none;border-radius:0;padding:8px 14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.story{font-size:21px;line-height:1.45;max-width:62ch;margin:0 0 10px;font-weight:500}
+.themes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.theme{background:var(--soft);border-radius:4px;padding:2px 10px;font-size:13px;color:var(--muted)}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:26px}
+.cell{padding:12px 12px 12px 0}
+.cell .lab{font-size:13px;color:var(--muted)}
+.cell .val{font-size:19px;font-weight:600}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:28px}
+@media (max-width:820px){.grid2{grid-template-columns:1fr}}
+h2{font-size:17px;margin:0 0 10px;font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin-bottom:22px}
+.hl{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.hl:last-child{border-bottom:none}
+.meta{font-size:12.5px;color:var(--muted)}
+.cat{color:var(--accent);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
+td{padding:7px 8px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.r{text-align:right}
+.note{font-size:13px;color:var(--muted)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.chip{padding:5px 12px;font-size:13.5px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sbar{display:grid;grid-template-columns:118px 1fr 58px;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+.sbar .track{position:relative;height:14px}
+.sbar .zero{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--line)}
+.sbar .fill{position:absolute;top:0;height:14px;border-radius:2px}
+.legend{display:flex;gap:18px;font-size:13px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.chartbox{position:relative;height:320px}
+.tests{display:inline-flex;gap:3px;vertical-align:middle;margin-right:8px}
+.sq{width:9px;height:9px;border-radius:2px;background:var(--line)}
+.sq.pass{background:var(--up)}.sq.fail{background:var(--down)}
+tr.pick{cursor:pointer}tr.pick:hover td{background:var(--soft)}
+tr.detail>td{background:var(--soft);padding:16px}
+.crit{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.crit:last-child{border-bottom:none}
+.badge{font-size:12px;font-weight:600;text-align:center;border-radius:4px;padding:1px 0;align-self:start}
+.badge.pass{color:var(--up);border:1px solid var(--up)}.badge.fail{color:var(--down);border:1px solid var(--down)}
+.badge.other{color:var(--muted);border:1px solid var(--line)}
+.formula{font-size:17px;font-weight:600;margin:4px 0 8px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.scroll{overflow-x:auto}
+.loading{padding:40px 0;color:var(--muted)}
+.prose{max-width:68ch}
+.prose p{margin:0 0 12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Market journal</h1>
+      <div class="dateline num" id="dateline">Loading…</div>
+    </div>
+    <div class="status" id="status"></div>
+  </header>
+
+  <nav role="tablist" aria-label="Sections" id="tabs">
+    <button role="tab" data-tab="today" aria-selected="true">Today</button>
+    <button role="tab" data-tab="trends" aria-selected="false">Trends &amp; news</button>
+    <button role="tab" data-tab="graham" aria-selected="false">Graham value</button>
+    <button role="tab" data-tab="about" aria-selected="false">About</button>
+  </nav>
+
+  <main id="view"><p class="loading">Loading the latest data…</p></main>
+
+  <p class="note" style="margin-top:30px">
+    For learning and research, not investment advice. Prices are daily closes from Yahoo Finance; headlines come from public news feeds
+    and are tagged automatically, so the tags can be wrong.
+  </p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(() => {
+"use strict";
+
+/* ---------- config ---------- */
+const JOURNAL_CSV = "data/market_journal.csv";
+const GRAHAM_CSV = "data/graham_valuation.csv";
+const METRICS = [
+  { id: "sp500", label: "S&P 500" }, { id: "nasdaq", label: "Nasdaq" }, { id: "dow", label: "Dow" },
+  { id: "vix", label: "VIX" }, { id: "us10y", label: "10-yr yield", unit: "%" },
+  { id: "wti", label: "WTI oil", prefix: "$" }, { id: "gold", label: "Gold", prefix: "$" },
+  { id: "bitcoin", label: "Bitcoin", prefix: "$" },
+];
+const CRITERIA = [
+  ["c_size", "Adequate size", "Annual revenue of at least $2 billion. Big companies weather bad years better."],
+  ["c_financial", "Strong finances", "Current ratio of 2 or more and long-term debt no larger than working capital."],
+  ["c_stability", "Earnings stability", "Profitable every year in the data. Graham wanted 10 straight years; Yahoo usually has about 4."],
+  ["c_dividends", "Dividend record", "A dividend paid every year for the last 20 years."],
+  ["c_growth", "Earnings growth", "Earnings per share growing at least about 2.9% a year (one-third over a decade)."],
+  ["c_pe", "Moderate P/E", "Price no more than 15 times the average earnings of the past 3 years."],
+  ["c_pb", "Moderate price-to-book", "Price-to-book of 1.5 or less, or P/E × P/B of 22.5 or less."],
+];
+
+/* ---------- state ---------- */
+const S = { hist: [], graham: null, tab: "today", idx: -1, metric: "sp500", range: 90, open: null, chart: null, localMode: false };
+
+/* ---------- helpers ---------- */
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isNum = (v) => typeof v === "number" && !isNaN(v);
+const toNum = (v) => { if (v == null || String(v).trim() === "") return null; const n = parseFloat(v); return isNaN(n) ? null : n; };
+const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+const tone = (p) => (!isNum(p) || Math.abs(p) < 0.005 ? "flat" : p > 0 ? "up" : "down");
+const fmtVal = (v, m) => {
+  if (!isNum(v)) return "—";
+  const big = Math.abs(v) >= 1000;
+  return (m?.prefix || "") + v.toLocaleString("en-US", { maximumFractionDigits: big ? 0 : 2, minimumFractionDigits: big ? 0 : 2 }) + (m?.unit || "");
+};
+const fmtPct = (p) => (isNum(p) ? `${p > 0 ? "+" : ""}${p.toFixed(2)}%` : "—");
+const fmtBp = (b) => (isNum(b) ? `${b > 0 ? "+" : ""}${b.toFixed(0)} bp` : "—");
+const move = (v, bp) => `<span class="num ${tone(v)}">${bp ? fmtBp(v) : fmtPct(v)}</span>`;
+const money = (v) => (isNum(v) ? "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—");
+const mosText = (m) => (isNum(m) ? `${m > 0 ? "+" : ""}${m.toFixed(0)}%` : "—");
+const longDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+const parseJSON = (t, fb) => { try { const v = JSON.parse(t); return v ?? fb; } catch { return fb; } };
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim() !== ""));
+}
+function toObjects(text) {
+  const rows = parseCSV(text);
+  if (rows.length < 2) return [];
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  return rows.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+const isGrahamCSV = (text) => { const f = text.split(/\r?\n/, 1)[0].toLowerCase(); return f.includes("graham_value") && f.includes("ticker"); };
+
+function journalFromCSV(text) {
+  return toObjects(text).filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.date)).map((o) => {
+    const indices = {};
+    METRICS.forEach((m) => { const v = toNum(o[m.id]); if (v != null) indices[m.id] = [v, toNum(o[m.id + "_chg"])]; });
+    let headlines = parseJSON(o.news_json, []);
+    if (!Array.isArray(headlines)) headlines = [];
+    if (!headlines.length && o.headlines) headlines = o.headlines.split("|").map((t) => ({ t: t.trim(), cat: "Other", s: 0, tk: [] })).filter((h) => h.t);
+    return {
+      date: o.date, indices, headlines,
+      sectors: parseJSON(o.sectors_json, {}) || {},
+      watch: parseJSON(o.watch_json, {}) || {},
+      summary: o.summary || "",
+      themes: (o.themes || "").split("|").map((t) => t.trim()).filter(Boolean),
+    };
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+function grahamFromCSV(text) {
+  const numCols = ["price", "eps_ttm", "book_value_ps", "growth_pct", "aaa_yield", "graham_value", "graham_value_mos_pct", "graham_number",
+    "graham_number_mos_pct", "pe_ttm", "pe_3yr_avg", "pb", "pe_x_pb", "current_ratio", "criteria_passed", "criteria_tested"];
+  const rows = toObjects(text).filter((o) => o.ticker).map((o) => {
+    numCols.forEach((k) => { o[k] = toNum(o[k]); });
+    return o;
+  });
+  return rows.length ? { date: rows[0].date, rows } : null;
+}
+
+function moveFor(i, id) {
+  const h = S.hist, cur = h[i]?.indices?.[id], v = cur?.[0], pv = i > 0 ? h[i - 1]?.indices?.[id]?.[0] : null;
+  if (id === "us10y") { if (isNum(cur?.[1])) return cur[1] * 100; return isNum(v) && isNum(pv) ? (v - pv) * 100 : null; }
+  if (isNum(cur?.[1])) return cur[1];
+  return isNum(v) && isNum(pv) && pv ? ((v - pv) / pv) * 100 : null;
+}
+const sentimentOf = (s) => { const v = (s.headlines || []).map((h) => h.s).filter(isNum); return v.length ? avg(v) : null; };
+function pearson(xs, ys) {
+  const n = xs.length; if (n < 3) return null;
+  const mx = avg(xs), my = avg(ys); let num = 0, dx = 0, dy = 0;
+  for (let i = 0; i < n; i++) { num += (xs[i] - mx) * (ys[i] - my); dx += (xs[i] - mx) ** 2; dy += (ys[i] - my) ** 2; }
+  return dx && dy ? num / Math.sqrt(dx * dy) : null;
+}
+const sentMark = (s) => s > 0 ? '<span class="up" aria-label="positive for stocks">▲</span>'
+  : s < 0 ? '<span class="down" aria-label="negative for stocks">▼</span>' : '<span class="flat" aria-label="neutral">●</span>';
+
+/* ---------- header ---------- */
+function renderHeader() {
+  const snap = S.hist[S.idx];
+  $("#dateline").textContent = snap ? longDate(snap.date) : (S.graham ? "Graham value check" : "No data yet");
+  const parts = [];
+  if (S.hist.length) parts.push(`${S.hist.length} trading days`);
+  if (S.graham) parts.push(`Graham check as of ${esc(S.graham.date)}`);
+  const links = S.localMode ? "" : `<div style="margin-top:4px"><a href="${JOURNAL_CSV}" download>Download market data</a>${S.graham ? ` &nbsp; <a href="${GRAHAM_CSV}" download>Download Graham data</a>` : ""}</div>`;
+  $("#status").innerHTML = parts.join(" &nbsp;/&nbsp; ") + links;
+}
+
+/* ---------- Today ---------- */
+function renderToday() {
+  const snap = S.hist[S.idx];
+  if (!snap) return `<div class="panel">No market data yet. It appears after the daily job's first run.</div>`;
+  const i = S.idx, last = S.hist.length - 1;
+  const strip = METRICS.map((m) => `<div class="cell"><div class="lab">${m.label}</div><div class="val num">${fmtVal(snap.indices[m.id]?.[0], m)}</div>${move(moveFor(i, m.id), m.id === "us10y")}</div>`).join("");
+  const heads = snap.headlines.length ? snap.headlines.map((h) => `<div class="hl">${sentMark(h.s)}<div><div>${esc(h.t)}</div><div class="meta"><span class="cat">${esc(h.cat)}</span>${h.src ? " / " + esc(h.src) : ""}${h.tk?.length ? " / " + esc(h.tk.join(", ")) : ""}</div></div></div>`).join("")
+    : `<p class="note">No headlines saved for this day. Headlines are collected from the first daily run onward.</p>`;
+  const w = Object.entries(snap.watch || {});
+  const watch = w.length ? `<table><thead><tr><th>Ticker</th><th class="r">Price</th><th class="r">Day</th></tr></thead><tbody>${w.map(([t, v]) => `<tr><td style="font-weight:600">${esc(t)}</td><td class="r num">${money(v?.[0])}</td><td class="r">${move(v?.[1])}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="note">No watchlist prices for this day.</p>`;
+  const sec = Object.entries(snap.sectors || {}).filter(([, v]) => isNum(v)).sort((a, b) => b[1] - a[1]);
+  const maxAbs = Math.max(0.5, ...sec.map(([, v]) => Math.abs(v)));
+  const sectors = sec.length ? sec.map(([n, v]) => {
+    const w = (Math.abs(v) / maxAbs) * 50;
+    const style = v >= 0 ? `left:50%;width:${w}%;background:var(--up)` : `left:${50 - w}%;width:${w}%;background:var(--down)`;
+    return `<div class="sbar"><span class="note" style="color:var(--ink)">${esc(n)}</span><div class="track"><div class="zero"></div><div class="fill" style="${style}"></div></div><span class="r num ${tone(v)}">${fmtPct(v)}</span></div>`;
+  }).join("") : `<p class="note">No sector data for this day.</p>`;
+
+  return `
+    <div class="controls">
+      <button class="chip" data-act="prev" ${i <= 0 ? "disabled" : ""}>Previous day</button>
+      <button class="chip" data-act="next" ${i >= last ? "disabled" : ""}>Next day</button>
+      ${i < last ? `<button class="chip" data-act="latest">Back to latest</button>` : ""}
+    </div>
+    ${snap.summary ? `<p class="story">${esc(snap.summary)}</p>` : ""}
+    ${snap.themes.length ? `<div class="themes">${snap.themes.map((t) => `<span class="theme">${esc(t)}</span>`).join("")}</div>` : ""}
+    <div class="strip">${strip}</div>
+    <div class="grid2">
+      <div><h2>What happened</h2><div class="panel" style="padding-top:6px;padding-bottom:6px">${heads}</div></div>
+      <div>
+        <h2>Watchlist</h2><div class="panel scroll">${watch}</div>
+        <h2>Sectors</h2><div class="panel">${sectors}</div>
+      </div>
+    </div>`;
+}
+
+/* ---------- Trends ---------- */
+function trendData() {
+  const all = S.hist.map((s, i) => ({ date: s.date, value: s.indices[S.metric]?.[0] ?? null, move: moveFor(i, S.metric), sent: sentimentOf(s), snap: s, i }));
+  return S.range ? all.slice(-S.range) : all;
+}
+function renderTrends() {
+  const m = METRICS.find((x) => x.id === S.metric);
+  const data = trendData();
+  const bp = S.metric === "us10y";
+  const biggest = data.filter((d) => isNum(d.move)).sort((a, b) => Math.abs(b.move) - Math.abs(a.move)).slice(0, 5);
+  const pairs = data.filter((d) => isNum(d.sent) && isNum(d.move));
+  const r = pearson(pairs.map((p) => p.sent), pairs.map((p) => p.move));
+  const acc = {};
+  data.forEach((d) => { if (!isNum(d.move)) return; [...new Set(d.snap.headlines.map((h) => h.cat).filter(Boolean))].forEach((c) => (acc[c] = acc[c] || []).push(d.move)); });
+  const byCat = Object.entries(acc).map(([c, v]) => ({ c, n: v.length, a: avg(v) })).sort((a, b) => b.n - a.n);
+
+  return `
+    <div class="controls" role="group" aria-label="Choose a measure">
+      ${METRICS.map((x) => `<button class="chip" data-metric="${x.id}" aria-pressed="${S.metric === x.id}">${x.label}</button>`).join("")}
+    </div>
+    <div class="controls" role="group" aria-label="Choose a time range">
+      ${[[30, "30 days"], [90, "90 days"], [365, "1 year"], [0, "All"]].map(([v, l]) => `<button class="chip" data-range="${v}" aria-pressed="${S.range === v}">${l}</button>`).join("")}
+    </div>
+    <div class="panel">
+      ${data.filter((d) => isNum(d.value)).length < 2 ? `<p class="note">The chart appears once there are two or more days of data.</p>` :
+        `<div class="chartbox"><canvas id="trend" aria-label="${esc(m.label)} over time"></canvas></div>
+         <div class="legend"><span><span class="dot" style="background:var(--news)"></span>Day with saved news (select to open it)</span><span><span class="dot" style="border:1.5px solid var(--accent)"></span>No news saved</span></div>`}
+    </div>
+    <div class="grid2">
+      <div>
+        <h2>Biggest moves in ${esc(m.label)}, and the news that day</h2>
+        <div class="panel scroll">${biggest.length ? `<table><thead><tr><th>Day</th><th class="r">Move</th><th>Top story</th></tr></thead><tbody>
+          ${biggest.map((d) => `<tr class="pick" data-day="${d.i}"><td class="num">${d.date}</td><td class="r">${move(d.move, bp)}</td><td>${d.snap.headlines[0] ? esc(d.snap.headlines[0].t) : '<span class="note">No news saved</span>'}</td></tr>`).join("")}
+          </tbody></table>` : `<p class="note">Appears once there are two or more days of data.</p>`}</div>
+      </div>
+      <div>
+        <h2>News mood vs. ${esc(m.label)}</h2>
+        <div class="panel">${r == null ? `<p class="note" style="margin:0">Needs at least 3 days with both news and price data.</p>` :
+          `<div class="num" style="font-size:26px;font-weight:600">${r.toFixed(2)}</div>
+           <p class="note" style="margin:4px 0 0">Correlation across ${pairs.length} days between how positive the headlines were and how ${esc(m.label)} moved. Near +1 means good-news days tended to be up days; near 0 means no clear link.${pairs.length < 20 ? " With fewer than 20 days, treat this as a rough hint." : ""}</p>`}</div>
+        <h2>Average ${esc(m.label)} move when a topic was in the news</h2>
+        <div class="panel">${byCat.length ? `<table><thead><tr><th>Topic</th><th class="r">Days</th><th class="r">Avg move</th></tr></thead><tbody>
+          ${byCat.map((x) => `<tr><td>${esc(x.c)}</td><td class="r num">${x.n}</td><td class="r">${move(x.a, bp)}</td></tr>`).join("")}</tbody></table>`
+          : `<p class="note" style="margin:0">Appears once days with news are saved.</p>`}</div>
+      </div>
+    </div>`;
+}
+function drawTrendChart() {
+  const canvas = $("#trend");
+  if (!canvas || typeof Chart === "undefined") return;
+  const m = METRICS.find((x) => x.id === S.metric);
+  const data = trendData();
+  const c = { accent: cssVar("--accent"), news: cssVar("--news"), surface: cssVar("--surface"), line: cssVar("--line"), muted: cssVar("--muted"), ink: cssVar("--ink") };
+  const hasNews = data.map((d) => d.snap.headlines.length > 0);
+  S.chart = new Chart(canvas, {
+    type: "line",
+    data: {
+      labels: data.map((d) => d.date),
+      datasets: [{
+        data: data.map((d) => d.value), borderColor: c.accent, borderWidth: 2, tension: 0.25, spanGaps: true,
+        pointRadius: hasNews.map((h) => (h ? 5 : data.length > 120 ? 0 : 2.5)),
+        pointHoverRadius: 6,
+        pointBackgroundColor: hasNews.map((h) => (h ? c.news : c.surface)),
+        pointBorderColor: hasNews.map((h) => (h ? c.news : c.accent)),
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: c.surface, titleColor: c.ink, bodyColor: c.ink, footerColor: c.muted, borderColor: c.line, borderWidth: 1,
+          padding: 10, displayColors: false,
+          callbacks: {
+            label: (ctx) => { const d = data[ctx.dataIndex]; return `${fmtVal(d.value, m)}   ${S.metric === "us10y" ? fmtBp(d.move) : fmtPct(d.move)}`; },
+            footer: (items) => { const d = data[items[0].dataIndex]; return d.snap.headlines.slice(0, 3).map((h) => "• " + (h.t.length > 70 ? h.t.slice(0, 68) + "…" : h.t)); },
+          },
+        },
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: c.muted, maxTicksLimit: 8, callback: function (v) { return this.getLabelForValue(v).slice(5); } } },
+        y: { grid: { color: c.line }, ticks: { color: c.muted } },
+      },
+      onClick: (_, els) => { if (els.length) { S.idx = data[els[0].index].i; setTab("today"); } },
+    },
+  });
+}
+
+/* ---------- Graham ---------- */
+const grahamValue = (eps, g, y) => (isNum(eps) && eps > 0 && isNum(y) && y > 0 ? (eps * (8.5 + 2 * g) * 4.4) / y : null);
+const impliedGrowth = (price, eps, y) => (isNum(price) && isNum(eps) && eps > 0 && isNum(y) ? ((price * y) / (4.4 * eps) - 8.5) / 2 : null);
+function grahamDetail(row) {
+  const crit = CRITERIA.map(([k, label, ex]) => {
+    const r = row[k] || "unknown";
+    const cls = r === "pass" || r === "fail" ? r : "other";
+    return `<div class="crit"><span class="badge ${cls}">${r === "unknown" ? "no data" : esc(r)}</span><div><b>${label}.</b> <span class="note">${ex}</span></div></div>`;
+  }).join("");
+  const canValue = isNum(row.eps_ttm) && row.eps_ttm > 0;
+  const g0 = isNum(row.growth_pct) ? row.growth_pct : 5;
+  return `<div class="grid2" style="gap:24px">
+    <div>
+      <h2 style="font-size:15px">Graham's seven tests</h2>${crit}
+      <p class="note">P/E (past 3 yrs) ${row.pe_3yr_avg ?? "—"} &nbsp;/&nbsp; P/B ${row.pb ?? "—"} &nbsp;/&nbsp; P/E × P/B ${row.pe_x_pb ?? "—"} &nbsp;/&nbsp; current ratio ${row.current_ratio ?? "—"}</p>
+      ${row.notes ? `<p class="note">Notes: ${esc(row.notes)}</p>` : ""}
+    </div>
+    <div>
+      <h2 style="font-size:15px">Try a different growth rate</h2>
+      ${!canValue ? `<p class="note">Graham's formula needs positive earnings, so it can't value ${esc(row.ticker)} right now.</p>` : `
+        <label class="note" for="g-slider">Expected yearly earnings growth: <b style="color:var(--ink)" id="g-out">${g0.toFixed(1)}%</b> (data used ${row.growth_pct ?? "—"}%, from ${esc(row.growth_source || "unknown")})</label>
+        <input id="g-slider" type="range" min="0" max="25" step="0.5" value="${g0}" data-ticker="${esc(row.ticker)}">
+        <div class="formula num" id="g-formula"></div>
+        <p style="margin:0 0 10px" id="g-mos"></p>
+        ${isNum(impliedGrowth(row.price, row.eps_ttm, row.aaa_yield)) ? (() => { const ig = impliedGrowth(row.price, row.eps_ttm, row.aaa_yield);
+          return `<p style="margin:0"><b>What the price assumes:</b> at ${money(row.price)}, the formula implies ${ig < 0 ? "earnings shrinking" : `about <b>${ig.toFixed(1)}%</b> yearly earnings growth`} for the next 7–10 years. <span class="note">Does that seem realistic for this company?</span></p>`; })() : ""}`}
+    </div>
+  </div>`;
+}
+function updateSlider(row, g) {
+  const v = grahamValue(row.eps_ttm, g, row.aaa_yield);
+  const mos = v && isNum(row.price) ? ((v - row.price) / v) * 100 : null;
+  $("#g-out").textContent = g.toFixed(1) + "%";
+  $("#g-formula").textContent = `${money(row.eps_ttm)} × (8.5 + 2 × ${g.toFixed(1)}) × 4.4 ÷ ${row.aaa_yield}% = ${money(v)}`;
+  $("#g-mos").innerHTML = `At ${g.toFixed(1)}% growth, the price is <b class="${tone(mos)}">${isNum(mos) ? `${Math.abs(mos).toFixed(0)}% ${mos >= 0 ? "below" : "above"}` : "—"}</b> Graham's value.${g > 15 ? ' <span class="note">Above 15%, the formula gets unreliable.</span>' : ""}`;
+}
+function renderGraham() {
+  if (!S.graham) return `<div class="panel">No Graham results yet. They appear after the weekly Graham job's first run.</div>`;
+  const rows = [...S.graham.rows].sort((a, b) => (b.graham_value_mos_pct ?? -1e9) - (a.graham_value_mos_pct ?? -1e9));
+  const y = rows.find((r) => isNum(r.aaa_yield))?.aaa_yield;
+  const squares = (r) => `<span class="tests" aria-hidden="true">${CRITERIA.map(([k]) => `<span class="sq ${r[k] === "pass" ? "pass" : r[k] === "fail" ? "fail" : ""}"></span>`).join("")}</span>`;
+  return `
+    <p class="story" style="font-size:18px">Graham asked two questions about every stock: is it a sturdy business, and is the price comfortably below what it's worth?</p>
+    <p class="note prose" style="margin-top:0">
+      <b>Graham value</b> = EPS × (8.5 + 2 × growth) × 4.4 ÷ AAA bond yield (${y ?? "—"}% now). <b>Graham Number</b> = √(22.5 × EPS × book value), a stricter ceiling that ignores growth.
+      <b>Margin</b> is how far the price sits below each value; Graham liked a cushion of a third or more. Results as of ${esc(S.graham.date)}. Select a row for details.
+    </p>
+    <div class="panel scroll">
+      <table>
+        <thead><tr><th>Stock</th><th class="r">Price</th><th class="r">Graham value</th><th class="r">Margin</th><th class="r">Graham Number</th><th class="r">Margin</th><th>Defensive tests</th></tr></thead>
+        <tbody>${rows.map((r) => `
+          <tr class="pick" data-ticker="${esc(r.ticker)}" aria-expanded="${S.open === r.ticker}" tabindex="0">
+            <td><b>${esc(r.ticker)}</b> <span class="note">${r.name && r.name !== r.ticker ? esc(r.name) : ""}</span></td>
+            <td class="r num">${money(r.price)}</td>
+            <td class="r num">${money(r.graham_value)}</td>
+            <td class="r num ${tone(r.graham_value_mos_pct)}">${mosText(r.graham_value_mos_pct)}</td>
+            <td class="r num">${money(r.graham_number)}</td>
+            <td class="r num ${tone(r.graham_number_mos_pct)}">${mosText(r.graham_number_mos_pct)}</td>
+            <td style="white-space:nowrap">${squares(r)}<span class="num">${r.criteria_passed ?? "—"} of ${r.criteria_tested ?? "—"}</span></td>
+          </tr>
+          ${S.open === r.ticker ? `<tr class="detail"><td colspan="7">${grahamDetail(r)}</td></tr>` : ""}`).join("")}
+        </tbody>
+      </table>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--up);border-radius:2px"></span>Passed</span>
+        <span><span class="dot" style="background:var(--down);border-radius:2px"></span>Failed</span>
+        <span><span class="dot" style="background:var(--line);border-radius:2px"></span>Not applicable or no data</span>
+      </div>
+    </div>
+    <p class="note prose">Graham built these tests for factories, railroads and utilities. Most of today's big tech companies fail several of them even when they're excellent businesses,
+      because much of their value comes from software, brands and networks that don't appear in book value. A low score means "not a Graham-style bargain," not "a bad company."</p>`;
+}
+
+/* ---------- About ---------- */
+function renderAbout() {
+  return `<div class="prose">
+    <h2>What this is</h2>
+    <p>A personal market journal. Every weekday evening an automated job records the day's closing levels for the major U.S. indexes, the 10-year Treasury yield, oil, gold and bitcoin, all 11 S&amp;P 500 sector moves, prices for a watchlist of stocks, and the day's top market headlines tagged by topic and tone. Every Saturday a second job runs Benjamin Graham's valuation tests on the watchlist.</p>
+    <h2>How to read it</h2>
+    <p><b>Today</b> shows one trading day at a time. <b>Trends &amp; news</b> charts any measure over time, marks the days with saved headlines, and looks for patterns between the news and the market's moves. <b>Graham value</b> estimates what each stock is worth using Graham's formulas and checks it against his seven tests for cautious investors.</p>
+    <h2>Limits</h2>
+    <p>Patterns here are correlations, not proof that news caused a move, and they need weeks of data to mean much. Graham's formulas depend heavily on the growth estimate, and his tests were designed for asset-heavy businesses, so they judge many modern companies harshly. Nothing here is a recommendation to buy or sell anything.</p>
+  </div>`;
+}
+
+/* ---------- local-file fallback ---------- */
+function renderPicker(msg) {
+  return `<div class="panel prose">
+    <h2>Open your data files</h2>
+    <p>${msg}</p>
+    <p>Choose <b>market_journal.csv</b> and/or <b>graham_valuation.csv</b> from your computer (you can select both at once).</p>
+    <button class="primary" data-act="pick">Choose files</button>
+    <input type="file" id="picker" accept=".csv,text/csv" multiple hidden>
+    <p class="note" id="pick-msg"></p>
+  </div>`;
+}
+async function loadFiles(files) {
+  let loaded = 0;
+  for (const f of files) {
+    const text = await f.text();
+    if (isGrahamCSV(text)) { const g = grahamFromCSV(text); if (g) { S.graham = g; loaded++; } }
+    else { const h = journalFromCSV(text); if (h.length) { S.hist = h; S.idx = h.length - 1; loaded++; } }
+  }
+  if (!loaded) { $("#pick-msg").textContent = "Those files didn't contain journal or Graham data. Check that you chose the CSVs from your repo's data folder."; return; }
+  S.localMode = true;
+  setTab(S.hist.length ? "today" : "graham");
+}
+
+/* ---------- rendering + events ---------- */
+function render() {
+  if (S.chart) { S.chart.destroy(); S.chart = null; }
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === S.tab)));
+  renderHeader();
+  const v = $("#view");
+  if (!S.hist.length && !S.graham && S.tab !== "about") { v.innerHTML = renderPicker(S.loadMsg || "No data found."); return; }
+  v.innerHTML = S.tab === "today" ? renderToday() : S.tab === "trends" ? renderTrends() : S.tab === "graham" ? renderGraham() : renderAbout();
+  if (S.tab === "trends") drawTrendChart();
+  if (S.tab === "graham" && S.open) {
+    const row = S.graham.rows.find((r) => r.ticker === S.open);
+    const sl = $("#g-slider");
+    if (row && sl) updateSlider(row, parseFloat(sl.value));
+  }
+}
+function setTab(t) { S.tab = t; render(); window.scrollTo({ top: 0 }); }
+
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest("#tabs button");
+  if (tab) return setTab(tab.dataset.tab);
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "prev" && S.idx > 0) { S.idx--; return render(); }
+  if (act === "next" && S.idx < S.hist.length - 1) { S.idx++; return render(); }
+  if (act === "latest") { S.idx = S.hist.length - 1; return render(); }
+  if (act === "pick") return $("#picker").click();
+  const metric = e.target.closest("[data-metric]")?.dataset.metric;
+  if (metric) { S.metric = metric; return render(); }
+  const range = e.target.closest("[data-range]")?.dataset.range;
+  if (range != null) { S.range = parseInt(range, 10); return render(); }
+  const day = e.target.closest("tr[data-day]")?.dataset.day;
+  if (day != null) { S.idx = parseInt(day, 10); return setTab("today"); }
+  const tk = e.target.closest("tr.pick[data-ticker]")?.dataset.ticker;
+  if (tk) { S.open = S.open === tk ? null : tk; return render(); }
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr.pick[data-ticker]")) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "g-slider") {
+    const row = S.graham.rows.find((r) => r.ticker === e.target.dataset.ticker);
+    if (row) updateSlider(row, parseFloat(e.target.value));
+  }
+});
+document.addEventListener("change", (e) => { if (e.target.id === "picker" && e.target.files.length) loadFiles([...e.target.files]); });
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (S.tab === "trends") render(); });
+
+/* ---------- start ---------- */
+async function fetchText(path) {
+  const r = await fetch(`${path}?v=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.text();
+}
+async function init() {
+  const [a, b] = await Promise.allSettled([fetchText(JOURNAL_CSV), fetchText(GRAHAM_CSV)]);
+  if (a.status === "fulfilled") { S.hist = journalFromCSV(a.value); S.idx = S.hist.length - 1; }
+  if (b.status === "fulfilled") S.graham = grahamFromCSV(b.value);
+  if (!S.hist.length && !S.graham) {
+    S.loadMsg = location.protocol === "file:" || a.status === "rejected"
+      ? "This page couldn't load data on its own, which happens when it's opened as a file instead of from its website."
+      : "The data files are empty so far. They fill in after the GitHub jobs run.";
+  }
+  if (!S.hist.length && S.graham) S.tab = "graham";
+  render();
+}
+init();
+})();
+</script>
+</body>
+</html>

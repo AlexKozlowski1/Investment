@@ -76,6 +76,22 @@ To use a different Claude model, add a repository **variable** (same page, **Var
 
 ---
 
+## Your shareable website (GitHub Pages)
+
+`index.html` is a public web page that reads the CSV files straight from this repo, so it updates itself after every run. No downloading or importing needed.
+
+**Turn it on (one time):**
+1. Go to **Settings → Pages**.
+2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
+3. Set the branch to **main** and the folder to **/ (root)**, then select **Save**.
+4. Wait 1–2 minutes and refresh the page. GitHub shows your site's address at the top, like `https://yourname.github.io/your-repo/`.
+
+Share that link with anyone. After each daily or weekly run, the site picks up the new data within a few minutes.
+
+**Good to know:** GitHub Pages is free for public repos. If you make the repo private, the site needs a paid GitHub plan. The website doesn't include the dashboard's "Ask about patterns" tab, because that needs a private API key, which can't safely go on a public page.
+
+---
+
 ## The Graham value check
 
 `graham.py` runs weekly and applies Benjamin Graham's methods from *The Intelligent Investor* and *Security Analysis* to every stock in your watchlist. Results land in `data/graham_valuation.csv` (latest) and `data/graham_history.csv` (every week, so you can watch how value and price drift apart over time).
