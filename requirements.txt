@@ -1,0 +1,4 @@
+yfinance>=0.2.50
+feedparser>=6.0
+pandas>=2.0
+anthropic>=0.40   # optional: only used if you add an ANTHROPIC_API_KEY secret

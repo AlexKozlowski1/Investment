@@ -1,0 +1,18 @@
+# One ticker per line. Lines starting with # are ignored.
+# Keep it under ~25 tickers so the daily run stays quick.
+NVDA
+AAPL
+MSFT
+GOOGL
+AMZN
+META
+TSLA
+AVGO
+LLY
+JNJ
+UNH
+XOM
+CVX
+GEV
+CAT
+GE
